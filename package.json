@@ -1,0 +1,10 @@
+{
+  "name": "smoothie-recipe-generator",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage",
+    "lint": "node --check script.js && node --check test/script.test.js"
+  }
+}
