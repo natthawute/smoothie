@@ -61,24 +61,95 @@ document.addEventListener('DOMContentLoaded', function() {
     setupKeyboardNavigation();
 });
 
+// Safely read a raw value from localStorage.
+// Accessing localStorage can throw (e.g. disabled cookies, privacy mode),
+// so failures are logged and surfaced rather than crashing the app.
+function safeStorageGet(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (error) {
+        console.error(`localStorage からの読み込みに失敗しました (${key}):`, error);
+        return null;
+    }
+}
+
+// Safely write a value to localStorage.
+// setItem can throw QuotaExceededError or SecurityError; return whether it
+// succeeded so callers can propagate the failure to the user.
+function safeStorageSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (error) {
+        console.error(`localStorage への保存に失敗しました (${key}):`, error);
+        return false;
+    }
+}
+
 // Load ingredients from localStorage
 function loadIngredientsFromStorage() {
-    const savedIngredients = localStorage.getItem('smoothieIngredients');
-    if (savedIngredients) {
-        const parsed = JSON.parse(savedIngredients);
-        currentIngredients = {
-            fruits: [...defaultIngredients.fruits, ...(parsed.fruits || [])],
-            veggies: [...defaultIngredients.veggies, ...(parsed.veggies || [])],
-            liquids: [...defaultIngredients.liquids, ...(parsed.liquids || [])]
-        };
+    const savedIngredients = safeStorageGet('smoothieIngredients');
+    if (!savedIngredients) {
+        return;
     }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(savedIngredients);
+    } catch (error) {
+        console.error('保存された材料データの解析に失敗しました:', error);
+        // Remove the corrupted entry so it does not keep breaking startup.
+        safeStorageRemove('smoothieIngredients');
+        showNotification('保存された材料データが破損していたためリセットしました', 'error');
+        return;
+    }
+
+    if (!parsed || typeof parsed !== 'object') {
+        console.error('保存された材料データの形式が不正です:', parsed);
+        safeStorageRemove('smoothieIngredients');
+        return;
+    }
+
+    const asArray = value => (Array.isArray(value) ? value : []);
+    currentIngredients = {
+        fruits: [...defaultIngredients.fruits, ...asArray(parsed.fruits)],
+        veggies: [...defaultIngredients.veggies, ...asArray(parsed.veggies)],
+        liquids: [...defaultIngredients.liquids, ...asArray(parsed.liquids)]
+    };
 }
 
 // Load user preferences
 function loadUserPreferences() {
-    const savedHistory = localStorage.getItem('smoothieHistory');
-    if (savedHistory) {
-        recipeHistory = JSON.parse(savedHistory);
+    const savedHistory = safeStorageGet('smoothieHistory');
+    if (!savedHistory) {
+        return;
+    }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(savedHistory);
+    } catch (error) {
+        console.error('保存されたレシピ履歴の解析に失敗しました:', error);
+        safeStorageRemove('smoothieHistory');
+        showNotification('保存されたレシピ履歴が破損していたためリセットしました', 'error');
+        return;
+    }
+
+    if (!Array.isArray(parsed)) {
+        console.error('保存されたレシピ履歴の形式が不正です:', parsed);
+        safeStorageRemove('smoothieHistory');
+        return;
+    }
+
+    recipeHistory = parsed;
+}
+
+// Safely remove a value from localStorage.
+function safeStorageRemove(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch (error) {
+        console.error(`localStorage からの削除に失敗しました (${key}):`, error);
     }
 }
 
@@ -89,12 +160,20 @@ function saveIngredientsToStorage() {
         veggies: currentIngredients.veggies.filter(ingredient => !defaultIngredients.veggies.includes(ingredient)),
         liquids: currentIngredients.liquids.filter(ingredient => !defaultIngredients.liquids.includes(ingredient))
     };
-    localStorage.setItem('smoothieIngredients', JSON.stringify(customIngredients));
+    const saved = safeStorageSet('smoothieIngredients', JSON.stringify(customIngredients));
+    if (!saved) {
+        showNotification('材料の保存に失敗しました', 'error');
+    }
+    return saved;
 }
 
 // Save user preferences
 function saveUserPreferences() {
-    localStorage.setItem('smoothieHistory', JSON.stringify(recipeHistory));
+    const saved = safeStorageSet('smoothieHistory', JSON.stringify(recipeHistory));
+    if (!saved) {
+        showNotification('レシピ履歴の保存に失敗しました', 'error');
+    }
+    return saved;
 }
 
 // Initialize ingredients display
