@@ -64,21 +64,41 @@ document.addEventListener('DOMContentLoaded', function() {
 // Load ingredients from localStorage
 function loadIngredientsFromStorage() {
     const savedIngredients = localStorage.getItem('smoothieIngredients');
-    if (savedIngredients) {
-        const parsed = JSON.parse(savedIngredients);
-        currentIngredients = {
-            fruits: [...defaultIngredients.fruits, ...(parsed.fruits || [])],
-            veggies: [...defaultIngredients.veggies, ...(parsed.veggies || [])],
-            liquids: [...defaultIngredients.liquids, ...(parsed.liquids || [])]
-        };
+    if (!savedIngredients) {
+        return;
     }
+
+    let parsed;
+    try {
+        parsed = JSON.parse(savedIngredients);
+    } catch (error) {
+        console.error('Failed to parse saved ingredients', error);
+        return;
+    }
+
+    const toStringArray = (value) =>
+        Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+
+    currentIngredients = {
+        fruits: [...defaultIngredients.fruits, ...toStringArray(parsed.fruits)],
+        veggies: [...defaultIngredients.veggies, ...toStringArray(parsed.veggies)],
+        liquids: [...defaultIngredients.liquids, ...toStringArray(parsed.liquids)]
+    };
 }
 
 // Load user preferences
 function loadUserPreferences() {
     const savedHistory = localStorage.getItem('smoothieHistory');
-    if (savedHistory) {
-        recipeHistory = JSON.parse(savedHistory);
+    if (!savedHistory) {
+        return;
+    }
+
+    try {
+        const parsed = JSON.parse(savedHistory);
+        recipeHistory = Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+        console.error('Failed to parse saved history', error);
+        recipeHistory = [];
     }
 }
 
@@ -113,12 +133,22 @@ function renderIngredients(category, ingredients) {
         const ingredientElement = document.createElement('div');
         ingredientElement.className = 'ingredient-tag';
         ingredientElement.setAttribute('tabindex', '0');
-        ingredientElement.innerHTML = `
-            <span class="ingredient-name">${ingredient}</span>
-            <button class="remove-btn" onclick="removeIngredient('${ingredient}', '${category}')" aria-label="${ingredient}を削除">
-                <i class="fas fa-times"></i>
-            </button>
-        `;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'ingredient-name';
+        nameSpan.textContent = ingredient;
+
+        const removeButton = document.createElement('button');
+        removeButton.className = 'remove-btn';
+        removeButton.setAttribute('aria-label', `${ingredient}を削除`);
+        removeButton.innerHTML = '<i class="fas fa-times"></i>';
+        removeButton.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeIngredient(ingredient, category);
+        });
+
+        ingredientElement.appendChild(nameSpan);
+        ingredientElement.appendChild(removeButton);
         
         ingredientElement.addEventListener('click', () => toggleIngredient(category, ingredient, ingredientElement));
         ingredientElement.addEventListener('keydown', (e) => {
@@ -159,6 +189,13 @@ function setupEventListeners() {
         star.addEventListener('click', () => setRating(parseInt(star.dataset.rating)));
         star.addEventListener('mouseenter', () => highlightStars(parseInt(star.dataset.rating)));
         star.addEventListener('mouseleave', () => resetStars());
+    });
+
+    // Quantity adjust buttons
+    document.querySelectorAll('[data-adjust-category]').forEach(button => {
+        button.addEventListener('click', function() {
+            adjustQuantity(this.dataset.adjustCategory, parseInt(this.dataset.adjustChange, 10));
+        });
     });
 
     // Quantity input listeners
@@ -250,7 +287,17 @@ function addCustomIngredient() {
         showNotification('材料名を入力してください', 'error');
         return;
     }
-    
+
+    if (ingredientName.length > 50) {
+        showNotification('材料名は50文字以内で入力してください', 'error');
+        return;
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(currentIngredients, category)) {
+        showNotification('無効なカテゴリです', 'error');
+        return;
+    }
+
     if (currentIngredients[category].includes(ingredientName)) {
         showNotification('この材料は既に存在します', 'error');
         return;
@@ -398,42 +445,44 @@ function getMeasurement(ingredient, category) {
     return measurements[category][ingredient] || '適量';
 }
 
+// Escape HTML to prevent XSS when interpolating user-controlled data
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Display recipe
 function displayRecipe(recipe) {
     const recipeContent = document.getElementById('recipe-content');
-    
+
+    const renderIngredientList = (ingredients) => (ingredients || []).map(ingredient => `
+        <div class="recipe-ingredient">
+            <span class="ingredient-name">${escapeHtml(ingredient.name)}</span>
+            <span class="ingredient-measurement">${escapeHtml(ingredient.measurement)}</span>
+        </div>
+    `).join('');
+
     const recipeHTML = `
         <div class="generated-recipe">
-            <h3 class="recipe-name">${recipe.name}</h3>
+            <h3 class="recipe-name">${escapeHtml(recipe.name)}</h3>
             <div class="recipe-ingredients">
                 <h4><i class="fas fa-apple-alt" aria-hidden="true"></i> フルーツ</h4>
                 <div class="ingredients-grid-recipe">
-                    ${recipe.ingredients.fruits.map(ingredient => `
-                        <div class="recipe-ingredient">
-                            <span class="ingredient-name">${ingredient.name}</span>
-                            <span class="ingredient-measurement">${ingredient.measurement}</span>
-                        </div>
-                    `).join('')}
+                    ${renderIngredientList(recipe.ingredients.fruits)}
                 </div>
                 
                 <h4><i class="fas fa-carrot" aria-hidden="true"></i> 野菜</h4>
                 <div class="ingredients-grid-recipe">
-                    ${recipe.ingredients.veggies.map(ingredient => `
-                        <div class="recipe-ingredient">
-                            <span class="ingredient-name">${ingredient.name}</span>
-                            <span class="ingredient-measurement">${ingredient.measurement}</span>
-                        </div>
-                    `).join('')}
+                    ${renderIngredientList(recipe.ingredients.veggies)}
                 </div>
                 
                 <h4><i class="fas fa-glass-whiskey" aria-hidden="true"></i> 液体</h4>
                 <div class="ingredients-grid-recipe">
-                    ${recipe.ingredients.liquids.map(ingredient => `
-                        <div class="recipe-ingredient">
-                            <span class="ingredient-name">${ingredient.name}</span>
-                            <span class="ingredient-measurement">${ingredient.measurement}</span>
-                        </div>
-                    `).join('')}
+                    ${renderIngredientList(recipe.ingredients.liquids)}
                 </div>
             </div>
         </div>
@@ -585,13 +634,13 @@ function showHistory() {
     } else {
         historyList.innerHTML = recipeHistory.map((recipe, index) => {
             const displayDate = recipe.date || recipe.savedAt ? new Date(recipe.savedAt).toLocaleDateString('ja-JP') : '日付不明';
-            const rating = recipe.rating || 0;
+            const rating = Math.min(5, Math.max(0, Math.floor(Number(recipe.rating) || 0)));
             
             return `
-                <div class="history-item" onclick="loadRecipeFromHistory(${index})">
+                <div class="history-item" data-history-index="${index}">
                     <div class="history-item-header">
-                        <span class="history-item-name">${recipe.name}</span>
-                        <span class="history-item-date">${displayDate}</span>
+                        <span class="history-item-name">${escapeHtml(recipe.name)}</span>
+                        <span class="history-item-date">${escapeHtml(displayDate)}</span>
                     </div>
                     ${rating > 0 ? `
                         <div class="history-item-rating">
@@ -601,6 +650,12 @@ function showHistory() {
                 </div>
             `;
         }).join('');
+
+        historyList.querySelectorAll('[data-history-index]').forEach(item => {
+            item.addEventListener('click', () => {
+                loadRecipeFromHistory(parseInt(item.dataset.historyIndex, 10));
+            });
+        });
     }
     
     modal.style.display = 'block';
