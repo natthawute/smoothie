@@ -24,19 +24,28 @@ const recipeNames = [
     'トロピカルドリーム', 'ベリークラッシュ', 'グリーンヴァイタリティ', 'ゴールデンサンライズ'
 ];
 
-// Current ingredients state
-let currentIngredients = {
-    fruits: [...defaultIngredients.fruits],
-    veggies: [...defaultIngredients.veggies],
-    liquids: [...defaultIngredients.liquids]
+// Ingredient categories and their display metadata (label + Font Awesome icon)
+const CATEGORIES = ['fruits', 'veggies', 'liquids'];
+const CATEGORY_META = {
+    fruits: { label: 'フルーツ', icon: 'fa-apple-alt' },
+    veggies: { label: '野菜', icon: 'fa-carrot' },
+    liquids: { label: '液体', icon: 'fa-glass-whiskey' }
 };
 
+// Shorthand for document.getElementById
+const getEl = id => document.getElementById(id);
+
+// Current ingredients state
+let currentIngredients = CATEGORIES.reduce((state, category) => {
+    state[category] = [...defaultIngredients[category]];
+    return state;
+}, {});
+
 // Selected ingredients for recipe generation
-let selectedIngredients = {
-    fruits: [],
-    veggies: [],
-    liquids: []
-};
+let selectedIngredients = CATEGORIES.reduce((state, category) => {
+    state[category] = [];
+    return state;
+}, {});
 
 // Quantity settings (default: 2 fruits, 1 veggie, 1 liquid)
 let quantitySettings = {
@@ -66,11 +75,10 @@ function loadIngredientsFromStorage() {
     const savedIngredients = localStorage.getItem('smoothieIngredients');
     if (savedIngredients) {
         const parsed = JSON.parse(savedIngredients);
-        currentIngredients = {
-            fruits: [...defaultIngredients.fruits, ...(parsed.fruits || [])],
-            veggies: [...defaultIngredients.veggies, ...(parsed.veggies || [])],
-            liquids: [...defaultIngredients.liquids, ...(parsed.liquids || [])]
-        };
+        currentIngredients = CATEGORIES.reduce((state, category) => {
+            state[category] = [...defaultIngredients[category], ...(parsed[category] || [])];
+            return state;
+        }, {});
     }
 }
 
@@ -84,11 +92,12 @@ function loadUserPreferences() {
 
 // Save ingredients to localStorage
 function saveIngredientsToStorage() {
-    const customIngredients = {
-        fruits: currentIngredients.fruits.filter(ingredient => !defaultIngredients.fruits.includes(ingredient)),
-        veggies: currentIngredients.veggies.filter(ingredient => !defaultIngredients.veggies.includes(ingredient)),
-        liquids: currentIngredients.liquids.filter(ingredient => !defaultIngredients.liquids.includes(ingredient))
-    };
+    const customIngredients = CATEGORIES.reduce((custom, category) => {
+        custom[category] = currentIngredients[category].filter(
+            ingredient => !defaultIngredients[category].includes(ingredient)
+        );
+        return custom;
+    }, {});
     localStorage.setItem('smoothieIngredients', JSON.stringify(customIngredients));
 }
 
@@ -99,9 +108,7 @@ function saveUserPreferences() {
 
 // Initialize ingredients display
 function initializeIngredients() {
-    renderIngredients('fruits', currentIngredients.fruits);
-    renderIngredients('veggies', currentIngredients.veggies);
-    renderIngredients('liquids', currentIngredients.liquids);
+    CATEGORIES.forEach(category => renderIngredients(category, currentIngredients[category]));
 }
 
 // Render ingredients for a category
@@ -162,14 +169,10 @@ function setupEventListeners() {
     });
 
     // Quantity input listeners
-    document.getElementById('fruits-count').addEventListener('change', function() {
-        quantitySettings.fruits = parseInt(this.value);
-    });
-    document.getElementById('veggies-count').addEventListener('change', function() {
-        quantitySettings.veggies = parseInt(this.value);
-    });
-    document.getElementById('liquids-count').addEventListener('change', function() {
-        quantitySettings.liquids = parseInt(this.value);
+    CATEGORIES.forEach(category => {
+        getEl(`${category}-count`).addEventListener('change', function() {
+            quantitySettings[category] = parseInt(this.value);
+        });
     });
 
     // Custom ingredient form
@@ -234,9 +237,9 @@ function adjustQuantity(category, change) {
 
 // Update quantity inputs
 function updateQuantityInputs() {
-    document.getElementById('fruits-count').value = quantitySettings.fruits;
-    document.getElementById('veggies-count').value = quantitySettings.veggies;
-    document.getElementById('liquids-count').value = quantitySettings.liquids;
+    CATEGORIES.forEach(category => {
+        getEl(`${category}-count`).value = quantitySettings[category];
+    });
 }
 
 // Add custom ingredient
@@ -266,12 +269,7 @@ function addCustomIngredient() {
 
 // Get category name in Japanese
 function getCategoryName(category) {
-    const names = {
-        fruits: 'フルーツ',
-        veggies: '野菜',
-        liquids: '液体'
-    };
-    return names[category] || category;
+    return CATEGORY_META[category] ? CATEGORY_META[category].label : category;
 }
 
 // Generate recipe
@@ -315,17 +313,14 @@ function generateRecipe() {
 // Create recipe
 function createRecipe() {
     const recipeName = getRandomRecipeName();
-    const fruits = getRandomIngredients('fruits', quantitySettings.fruits);
-    const veggies = getRandomIngredients('veggies', quantitySettings.veggies);
-    const liquids = getRandomIngredients('liquids', quantitySettings.liquids);
+    const ingredients = CATEGORIES.reduce((acc, category) => {
+        acc[category] = getRandomIngredients(category, quantitySettings[category]);
+        return acc;
+    }, {});
     
     return {
         name: recipeName,
-        ingredients: {
-            fruits: fruits,
-            veggies: veggies,
-            liquids: liquids
-        },
+        ingredients: ingredients,
         date: new Date().toLocaleDateString('ja-JP')
     };
 }
@@ -398,48 +393,40 @@ function getMeasurement(ingredient, category) {
     return measurements[category][ingredient] || '適量';
 }
 
+// Render a single category section of a generated recipe
+function renderRecipeSection(category, ingredients) {
+    const { label, icon } = CATEGORY_META[category];
+    const items = ingredients.map(ingredient => `
+                    <div class="recipe-ingredient">
+                        <span class="ingredient-name">${ingredient.name}</span>
+                        <span class="ingredient-measurement">${ingredient.measurement}</span>
+                    </div>
+                `).join('');
+    
+    return `
+                <h4><i class="fas ${icon}" aria-hidden="true"></i> ${label}</h4>
+                <div class="ingredients-grid-recipe">
+                    ${items}
+                </div>
+    `;
+}
+
 // Display recipe
 function displayRecipe(recipe) {
     const recipeContent = document.getElementById('recipe-content');
     
-    const recipeHTML = `
+    const sections = CATEGORIES
+        .map(category => renderRecipeSection(category, recipe.ingredients[category]))
+        .join('');
+    
+    recipeContent.innerHTML = `
         <div class="generated-recipe">
             <h3 class="recipe-name">${recipe.name}</h3>
             <div class="recipe-ingredients">
-                <h4><i class="fas fa-apple-alt" aria-hidden="true"></i> フルーツ</h4>
-                <div class="ingredients-grid-recipe">
-                    ${recipe.ingredients.fruits.map(ingredient => `
-                        <div class="recipe-ingredient">
-                            <span class="ingredient-name">${ingredient.name}</span>
-                            <span class="ingredient-measurement">${ingredient.measurement}</span>
-                        </div>
-                    `).join('')}
-                </div>
-                
-                <h4><i class="fas fa-carrot" aria-hidden="true"></i> 野菜</h4>
-                <div class="ingredients-grid-recipe">
-                    ${recipe.ingredients.veggies.map(ingredient => `
-                        <div class="recipe-ingredient">
-                            <span class="ingredient-name">${ingredient.name}</span>
-                            <span class="ingredient-measurement">${ingredient.measurement}</span>
-                        </div>
-                    `).join('')}
-                </div>
-                
-                <h4><i class="fas fa-glass-whiskey" aria-hidden="true"></i> 液体</h4>
-                <div class="ingredients-grid-recipe">
-                    ${recipe.ingredients.liquids.map(ingredient => `
-                        <div class="recipe-ingredient">
-                            <span class="ingredient-name">${ingredient.name}</span>
-                            <span class="ingredient-measurement">${ingredient.measurement}</span>
-                        </div>
-                    `).join('')}
-                </div>
+                ${sections}
             </div>
         </div>
     `;
-    
-    recipeContent.innerHTML = recipeHTML;
 }
 
 // Update recipe date
@@ -523,15 +510,20 @@ function setRating(rating) {
     updateStars(rating);
 }
 
-function highlightStars(rating) {
+// Apply star colors up to `rating`, optionally toggling the persistent `active` class
+function paintStars(rating, toggleActive = false) {
     const stars = document.querySelectorAll('.rating-stars i');
     stars.forEach((star, index) => {
-        if (index < rating) {
-            star.style.color = 'var(--star-color)';
-        } else {
-            star.style.color = '#ddd';
+        const filled = index < rating;
+        star.style.color = filled ? 'var(--star-color)' : '#ddd';
+        if (toggleActive) {
+            star.classList.toggle('active', filled);
         }
     });
+}
+
+function highlightStars(rating) {
+    paintStars(rating);
 }
 
 function resetStars() {
@@ -539,16 +531,7 @@ function resetStars() {
 }
 
 function updateStars(rating) {
-    const stars = document.querySelectorAll('.rating-stars i');
-    stars.forEach((star, index) => {
-        if (index < rating) {
-            star.classList.add('active');
-            star.style.color = 'var(--star-color)';
-        } else {
-            star.classList.remove('active');
-            star.style.color = '#ddd';
-        }
-    });
+    paintStars(rating, true);
 }
 
 // Save recipe to history
