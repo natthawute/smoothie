@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'">
     <title>スムージーレシピジェネレーター</title>
     <link rel="stylesheet" href="styles.css">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha512-9usAa10IRO0HhonpyAIVpjrylPvoDwiPUiKdWk5t3PyolY1cOd4DSE0Ga+ri4AuTroPR5aQvXU9xC6qOPnzFeg==" crossorigin="anonymous" referrerpolicy="no-referrer">
 </head>
 <body>
     <div class="container">
@@ -25,21 +26,21 @@
                 <div class="quantity-controls">
                     <div class="quantity-group">
                         <label for="fruits-count">フルーツ:</label>
-                        <button type="button" onclick="adjustQuantity('fruits', -1)" class="quantity-btn" aria-label="フルーツを減らす">-</button>
+                        <button type="button" data-adjust-category="fruits" data-adjust-change="-1" class="quantity-btn" aria-label="フルーツを減らす">-</button>
                         <input type="number" id="fruits-count" value="2" min="1" max="5" aria-label="フルーツの数">
-                        <button type="button" onclick="adjustQuantity('fruits', 1)" class="quantity-btn" aria-label="フルーツを増やす">+</button>
+                        <button type="button" data-adjust-category="fruits" data-adjust-change="1" class="quantity-btn" aria-label="フルーツを増やす">+</button>
                     </div>
                     <div class="quantity-group">
                         <label for="veggies-count">野菜:</label>
-                        <button type="button" onclick="adjustQuantity('veggies', -1)" class="quantity-btn" aria-label="野菜を減らす">-</button>
+                        <button type="button" data-adjust-category="veggies" data-adjust-change="-1" class="quantity-btn" aria-label="野菜を減らす">-</button>
                         <input type="number" id="veggies-count" value="1" min="1" max="5" aria-label="野菜の数">
-                        <button type="button" onclick="adjustQuantity('veggies', 1)" class="quantity-btn" aria-label="野菜を増やす">+</button>
+                        <button type="button" data-adjust-category="veggies" data-adjust-change="1" class="quantity-btn" aria-label="野菜を増やす">+</button>
                     </div>
                     <div class="quantity-group">
                         <label for="liquids-count">液体:</label>
-                        <button type="button" onclick="adjustQuantity('liquids', -1)" class="quantity-btn" aria-label="液体を減らす">-</button>
+                        <button type="button" data-adjust-category="liquids" data-adjust-change="-1" class="quantity-btn" aria-label="液体を減らす">-</button>
                         <input type="number" id="liquids-count" value="1" min="1" max="5" aria-label="液体の数">
-                        <button type="button" onclick="adjustQuantity('liquids', 1)" class="quantity-btn" aria-label="液体を増やす">+</button>
+                        <button type="button" data-adjust-category="liquids" data-adjust-change="1" class="quantity-btn" aria-label="液体を増やす">+</button>
                     </div>
                 </div>
                 <div class="generate-section">
